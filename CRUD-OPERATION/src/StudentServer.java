@@ -117,7 +117,91 @@ public class StudentServer {
             }
 
         }
+        // PUT request
+        else if (method.equalsIgnoreCase("PUT")) {
 
+            try {
+
+                // 1. Extract student ID from URL
+                String path = exchange.getRequestURI().getPath();
+
+                int id = Integer.parseInt(
+                    path.substring("/students/".length())
+                );
+
+                // 2. Read JSON request body
+                InputStream input = exchange.getRequestBody();
+
+                BufferedReader reader = new BufferedReader(
+                    new InputStreamReader(input, StandardCharsets.UTF_8)
+                );
+
+                StringBuilder requestBody = new StringBuilder();
+                String line;
+
+                while ((line = reader.readLine()) != null) {
+                    requestBody.append(line);
+                }
+
+                String json = requestBody.toString();
+
+                // 3. Extract name and marks
+                String name = json.split("\"name\"\\s*:\\s*\"")[1]
+                                .split("\"")[0];
+
+                int marks = Integer.parseInt(
+                    json.split("\"marks\"\\s*:\\s*")[1]
+                        .split("[,}]")[0].trim()
+                );
+
+                // 4. Connect to database
+                Class.forName("com.mysql.cj.jdbc.Driver");
+
+                Connection con = DriverManager.getConnection(
+                    DB_URL, DB_USER, DB_PASSWORD
+                );
+
+                // 5. Execute UPDATE query
+                String query =
+                    "UPDATE STUDENT SET name = ?, marks = ? WHERE id = ?";
+
+                PreparedStatement ps = con.prepareStatement(query);
+
+                ps.setString(1, name);
+                ps.setInt(2, marks);
+                ps.setInt(3, id);
+
+                int rowsUpdated = ps.executeUpdate();
+
+                // 6. Check whether student exists
+                if (rowsUpdated > 0) {
+
+                    sendResponse(exchange, 200,
+                        "{\"message\":\"Student updated successfully\"}");
+
+                } else {
+
+                    sendResponse(exchange, 404,
+                        "{\"error\":\"Student not found\"}");
+                }
+
+                ps.close();
+                con.close();
+
+            } catch (NumberFormatException e) {
+
+                sendResponse(exchange, 400,
+                    "{\"error\":\"Invalid student ID or marks\"}");
+
+            } catch (Exception e) {
+
+                e.printStackTrace();
+
+                sendResponse(exchange, 500,
+                    "{\"error\":\"Unable to update student\"}");
+            }
+        }
+        
         // GET request
         else if (method.equalsIgnoreCase("GET")) {
 
@@ -264,6 +348,52 @@ public class StudentServer {
     }
 }
 
+                },
+
+                "/students/{id}": {
+                    "put": {
+                        "summary": "Update student details",
+                        "parameters": [
+                            {
+                                "name": "id",
+                                "in": "path",
+                                "required": true,
+                                "schema": {
+                                    "type": "integer"
+                                }
+                            }
+                        ],
+                        "requestBody": {
+                            "required": true,
+                            "content": {
+                                "application/json": {
+                                    "schema": {
+                                        "type": "object",
+                                        "properties": {
+                                            "name": {
+                                                "type": "string"
+                                            },
+                                            "marks": {
+                                                "type": "integer"
+                                            }
+                                        },
+                                        "required": ["name", "marks"]
+                                    }
+                                }
+                            }
+                        },
+                        "responses": {
+                            "200": {
+                                "description": "Student updated successfully"
+                            },
+                            "404": {
+                                "description": "Student not found"
+                            },
+                            "500": {
+                                "description": "Internal server error"
+                            }
+                        }
+                    }
                 }
               },
               "components": {
